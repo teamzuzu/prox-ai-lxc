@@ -171,13 +171,17 @@ run pveam update >/dev/null 2>&1 || true
 msg_ok "Template catalog updated"
 
 # find_template <debian-major> : newest standard template for the host's arch.
-# The catalog lists amd64 and arm64 builds side by side, so filter on the arch
-# column ($3) - otherwise `sort -V` picks arm64 (sorts after amd64) and the CT won't boot.
+# Newer pveam output includes the architecture in column three.
+# Older versions include the architecture only in the template filename.
 HOST_ARCH="$(dpkg --print-architecture)"
 find_template() {
   pveam available -section system 2>/dev/null \
-    | awk -v arch="$HOST_ARCH" '$3 == arch {print $2}' \
-    | grep -E "^debian-$1-standard" | sort -V | tail -n1 || true
+    | awk -v arch="$HOST_ARCH" -v major="$1" '
+        index($2, "debian-" major "-standard_") == 1 &&
+        ($3 == arch || (($3 == "" || $3 == "unknown") &&
+         $2 ~ ("_" arch "\\.tar\\.(zst|xz|gz)$"))) { print $2 }
+      ' \
+    | sort -V | tail -n1 || true
 }
 
 TEMPLATE="$(find_template "$var_version")"
